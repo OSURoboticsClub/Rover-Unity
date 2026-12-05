@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using Newtonsoft.Json.Linq;
+using TMPro;
 
 public class YawUI : MonoBehaviour
 {
     // how many degrees to offset the yaw by (mostly if a camera is at a weird angle and needs to be adjusted for)
     public float offset;
+
+    public TextMeshPro text;
 
     void Start()
     {
@@ -24,6 +27,9 @@ public class YawUI : MonoBehaviour
             Vector3 angles = this.transform.eulerAngles;
             angles.z = degrees + offset;
             this.transform.eulerAngles = angles;
+
+            if(text != null)
+                text.text = degrees.ToString();
         }
     }
 }

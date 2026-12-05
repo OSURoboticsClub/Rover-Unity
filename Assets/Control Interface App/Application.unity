@@ -1227182,7 +1227182,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5057470396501460543, guid: 8281dc5c10018c4b9b92ea90b171e0a1, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5195432571657765268, guid: 8281dc5c10018c4b9b92ea90b171e0a1, type: 3}
       propertyPath: m_IsActive
@@ -1227190,7 +1227190,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5403988714870814379, guid: 8281dc5c10018c4b9b92ea90b171e0a1, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5413307306113733207, guid: 8281dc5c10018c4b9b92ea90b171e0a1, type: 3}
       propertyPath: m_AnchorMax.y
