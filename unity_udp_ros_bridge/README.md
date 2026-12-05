@@ -97,6 +97,28 @@ The response JSON will be in the following format
 }
 ```
 
+The response JSON to the initial goal request will be in the following format
+
+```json
+{
+  "action": "fibonacci",
+  "accepted": true
+}
+```
+
+Actions can be cancelled with [unity function here]. The bridge will send back a response confirming or rejecting the cancel request.
+
+The JSON format for sending a cancel request
+
+```json
+{
+  "action": "fibonacci",
+  "cancel": true
+}
+```
+
+The bridge will respond with the same format, where `cancel` is whether the action was successfully cancelled.
+
 To get the latest feedback and/or results of the action, use the `GetLatestActionFeedback(string actionName)` function. `actionName` is the same as the `action` field of the request JSON. It will return JSON in one of the two following formats.
 
 For feedback during the action

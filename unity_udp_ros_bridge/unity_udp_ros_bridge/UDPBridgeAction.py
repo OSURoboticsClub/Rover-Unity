@@ -82,8 +82,7 @@ class UDPBridgeAction(Node):
             "action": "move_forward",
             "actionType: "actions/Action",
             "goal": {},
-            "result": {},
-            "feedback": {}
+            "cancel": true
         }
         """
         try:
@@ -93,6 +92,10 @@ class UDPBridgeAction(Node):
             action_name = payload.get("action")
             action_type = payload.get("actionType")
             goal_data = payload.get("goal", {})
+
+            if payload.get("cancel", False):
+                self.process_cancel_message(action_name)
+                return
 
             if not action_name or not action_type:
                 self.get_logger().error(
@@ -117,6 +120,12 @@ class UDPBridgeAction(Node):
             if not client.wait_for_server(timeout_sec=5.0):
                 self.get_logger().error(f"Action server {action_name} not available")
 
+                payload = {
+                    "action": action_name,
+                    "accepted": False
+                }
+                self.send_udp_message(payload)
+
                 return
 
             goal = action_class.Goal()
@@ -139,10 +148,58 @@ class UDPBridgeAction(Node):
         except Exception as e:
             self.get_logger().error("Failed to process action call: " + str(e))
 
+    def process_cancel_message(self, action_name):
+        if not action_name:
+            self.get_logger().error(
+                "JSON missing required keys 'action' or 'actionType'"
+            )
+            return
+
+        if action_name in self.pending_requests:
+            future = self.action_type_cache[action_name][0]
+            if not future.done():
+                self.get_logger().warn(
+                    f"Goal {action_name} has not yet been sent"
+                )
+                payload = {
+                    "action": action_name,
+                    "cancel": False
+                }
+                self.send_udp_message(payload)
+                return
+            handle = future.result()
+
+            if not handle.accepted:
+                self.get_logger().warn(
+                    f"Goal {action_name} has was rejected"
+                )
+                payload = {
+                    "action": action_name,
+                    "cancel": False
+                }
+                return
+
+            handle.cancel_goal_async()
+
+    def handle_cancel_response_callback(self, action_name, future):
+        payload = {
+            "action": action_name,
+            "cancel": True
+        }
+
+        self.send_udp_message(payload)
+
     def handle_response_callback(self, action_name, future):
         goal_handle = future.result()
         if not goal_handle.accepted:
             self.get_logger().info(f"Action f{action_name} rejected goal")
+
+            payload = {
+                "action": action_name,
+                "accepted": False
+            }
+            self.send_udp_message(payload)
+
             return
 
         with self.pending_lock:
@@ -156,6 +213,12 @@ class UDPBridgeAction(Node):
             self.pending_requests[action_name][0].add_done_callback(
                 lambda f: self.handle_result_callback(action_name, f)
             )
+
+        payload = {
+            "action": action_name,
+            "accepted": True
+        }
+        self.send_udp_message(payload)
 
     def handle_result_callback(self, action_name, future):
         with self.pending_lock:
