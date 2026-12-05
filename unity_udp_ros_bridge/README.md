@@ -143,4 +143,4 @@ For the result when the action is completed
 }
 ```
 
-_This documentation was last updated on November 14th, 2026_
+_This documentation was last updated on December 5th, 2026_

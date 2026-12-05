@@ -22,7 +22,6 @@ public class UdpController : MonoBehaviour
     private UdpClient actionSend;
     private UdpClient actionReceive;
 
-    
     private IPEndPoint serverEndPoint;
     private IPEndPoint receiveEndPoint;
 
@@ -53,14 +52,14 @@ public class UdpController : MonoBehaviour
     private int UDPActionSendPort = 65439;
     private int UDPActionRecievePort = 65440;
 
-    
+
 
     [Header("Connection Status")]
     public bool showDebugLogs = true;
 
     // Store latest messages per topic
     private Dictionary<string, JObject> latestMessages = new Dictionary<string, JObject>();
-    
+
     // Store latest service responses per service key
     private Dictionary<string, JObject> latestServiceResponses = new Dictionary<string, JObject>();
 
@@ -139,7 +138,6 @@ public class UdpController : MonoBehaviour
                 if (!string.IsNullOrEmpty(topic))
                 {
                     latestMessages[topic] = message;
-                    
                 }
             }
             catch (Exception e)
@@ -147,7 +145,7 @@ public class UdpController : MonoBehaviour
                 UnityEngine.Debug.LogWarning($"Failed to receive or parse UDP message: {e.Message}");
             }
         }
-        
+
         // Continuously check for service response messages
         while (srvServer != null && srvServer.Available > 0)
         {
@@ -224,7 +222,7 @@ public class UdpController : MonoBehaviour
                 latestServiceResponses.Remove(serviceKey);
                 if (showDebugLogs)
                     UnityEngine.Debug.Log($"Service response found for key: {serviceKey}");
-                
+
                 return response;
             }
 
@@ -320,7 +318,7 @@ public class UdpController : MonoBehaviour
     {
         if (showDebugLogs)
             UnityEngine.Debug.Log($"Sending UDP Client Req: {message}");
-        
+
         JObject SrvReturn = new JObject();
 
         if (!isConnected || srvClient == null)
@@ -342,7 +340,7 @@ public class UdpController : MonoBehaviour
                 JObject msgObj = JObject.Parse(message);
                 serviceKey = msgObj["service"].ToString();
             }
-            
+
             byte[] dataToSend = Encoding.UTF8.GetBytes(message);
             srvClient.Send(dataToSend, dataToSend.Length, srvEndPoint);
 
@@ -362,16 +360,16 @@ public class UdpController : MonoBehaviour
     }
 
     /**
-     * Requests ROS to start an action
+     * Requests ROS to start an action, does not wait for ROS to confirm the request succeeded
      *
      * @param message a string containing the JSON to be sent to ROS, in the format specified in README.md
      * @param actionName an optional parameter containing the name for the action the request is being made to
      */
-    public void PublishActionReq(string message, string actionName = null)
+    public void SendActionReq(string message, string actionName = null)
     {
         if (showDebugLogs)
             UnityEngine.Debug.Log($"Sending UDP Action Req: {message}");
-        
+
         if (!isConnected || actionSend == null)
         {
             UnityEngine.Debug.Log("UDP connection is not established. Attempting reconnect.");
@@ -383,15 +381,160 @@ public class UdpController : MonoBehaviour
             }
         }
 
-        // If no service key provided, try to extract from message or generate one
         if (string.IsNullOrEmpty(actionName))
         {
             JObject msgObj = JObject.Parse(message);
             actionName = msgObj["action"].ToString();
         }
-            
         byte[] dataToSend = Encoding.UTF8.GetBytes(message);
         actionSend.Send(dataToSend, dataToSend.Length, actionSendEndPoint);
+    }
+
+    /**
+     * Requests ROS to cancels an action
+     *
+     * @param actionName the name for the action being cancelled
+     * @return true if the action was canceled, false otherwise
+     */
+    public async UniTask<bool> CancelAction(string actionName)
+    {
+        if (showDebugLogs)
+            UnityEngine.Debug.Log($"Sending UDP Action Cancel Req: {actionName}");
+
+        if (!isConnected || actionSend == null)
+        {
+            UnityEngine.Debug.Log("UDP connection is not established. Attempting reconnect.");
+            Start();
+            if (!isConnected || actionSend == null)
+            {
+                UnityEngine.Debug.Log("UDP reconnect failed. Canceling action request.");
+                return;
+            }
+        }
+
+        try
+        {
+            JObject message = new JObject();
+            message["action"] = actionName;
+            message["cancel"] = true;
+            byte[] dataToSend = Encoding.UTF8.GetBytes(message);
+            actionSend.Send(dataToSend, dataToSend.Length, actionSendEndPoint);
+
+            disconnected = false;
+
+            ActionResponse = await WaitForActionResponse(actionName);
+
+            return ActionResponse["cancel"].Value<bool>();
+        }
+        catch (System.Exception e)
+        {
+            UnityEngine.Debug.LogWarning($"Error while sending UDP action req: {e.Message}");
+            disconnected = true;
+            isConnected = false;
+            return ActionResponse["cancel"].Value<bool>();
+        }
+    }
+
+    /**
+     * Requests ROS to cancels an action, does not wait to confirm the action was cancelled
+     *
+     * @param actionName the name for the action being cancelled
+     */
+    public void CancelActionOneshot(string actionName)
+    {
+        if (showDebugLogs)
+            UnityEngine.Debug.Log($"Sending UDP Action Cancel Req: {actionName}");
+
+        if (!isConnected || actionSend == null)
+        {
+            UnityEngine.Debug.Log("UDP connection is not established. Attempting reconnect.");
+            Start();
+            if (!isConnected || actionSend == null)
+            {
+                UnityEngine.Debug.Log("UDP reconnect failed. Canceling action request.");
+                return;
+            }
+        }
+
+        JObject message = new JObject();
+        message["action"] = actionName;
+        message["cancel"] = true;
+        byte[] dataToSend = Encoding.UTF8.GetBytes(message);
+        actionSend.Send(dataToSend, dataToSend.Length, actionSendEndPoint);
+
+        disconnected = false;
+    }
+
+
+    /**
+     * Requests ROS to start an action
+     *
+     * @param message a string containing the JSON to be sent to ROS, in the format specified in README.md
+     * @param actionName an optional parameter containing the name for the action the request is being made to
+     * @return true if the request succeeded, false otherwise
+     */
+    public async UniTask<bool> PublishActionReq(string message, string actionName = null)
+    {
+        if (showDebugLogs)
+            UnityEngine.Debug.Log($"Sending UDP Action Req: {message}");
+
+        if (!isConnected || actionSend == null)
+        {
+            UnityEngine.Debug.Log("UDP connection is not established. Attempting reconnect.");
+            Start();
+            if (!isConnected || actionSend == null)
+            {
+                UnityEngine.Debug.Log("UDP reconnect failed. Canceling action request.");
+                return;
+            }
+        }
+
+        try
+        {
+            // If no action name rovided, try to extract from message or generate one
+            if (string.IsNullOrEmpty(actionName))
+            {
+                JObject msgObj = JObject.Parse(message);
+                actionName = msgObj["action"].ToString();
+            }
+            byte[] dataToSend = Encoding.UTF8.GetBytes(message);
+            actionSend.Send(dataToSend, dataToSend.Length, actionSendEndPoint);
+
+            disconnected = false;
+
+            ActionResponse = await WaitForActionResponse(actionName);
+
+            return ActionResponse["accepted"].Value<bool>();
+        }
+        catch (System.Exception e)
+        {
+            UnityEngine.Debug.LogWarning($"Error while sending UDP action req: {e.Message}");
+            disconnected = true;
+            isConnected = false;
+            return ActionResponse["accepted"].Value<bool>();
+        }
+    }
+
+    public async UniTask<JObject> WaitForActionResponse(string actionName, int maxAttempts = 5, float delayBetweenAttempts = 0.1f)
+    {
+        for (int i = 0; i < maxAttempts; i++)
+        {
+            // Check if the response has been received
+            if (latestActionFeedback.TryGetValue(actionName, out JObject response))
+            {
+                // Remove from dictionary after reading (optional, depending on your use case)
+                latestActionFeedback.Remove(actionName);
+                if (showDebugLogs)
+                    UnityEngine.Debug.Log($"Action response found for {actionName}");
+
+                return response;
+            }
+
+            await UniTask.Delay(TimeSpan.FromSeconds(delayBetweenAttempts));
+        }
+
+        UnityEngine.Debug.LogWarning($"WaitForActionResponse timed out for {actionName}");
+        return new JObject();
     }
 
     /**
